@@ -45,7 +45,7 @@ router.post('/logout', auth, async (req, res) => {
   catch { res.status(503).json({ msg: 'Unable to end session. Please try again.' }); }
 });
 router.get('/user', auth, async (req, res) => {
-  try { res.json(await User.findById(req.user.id).select('-password')); }
+  try { res.json(await User.findById(req.user.id).select('-password -googleCalendar -googleOAuthState -whatsapp')); }
   catch { res.status(503).json({ msg: 'Unable to load your profile.' }); }
 });
 module.exports = router;

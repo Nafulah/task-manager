@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 
 import { api } from "../session";
 
+import { isDeadlineApproaching } from '../deadlines';
+
 export default function Dashboard({ onLogout }) {
   const [tasks, setTasks] = useState([]);
   const [title, setTitle] = useState("");
@@ -17,20 +19,37 @@ export default function Dashboard({ onLogout }) {
   const [searchTitle, setSearchTitle] = useState("");
   const [sortBy, setSortBy] = useState("newest");
   const [errorMsg, setErrorMsg] = useState("");
+  const [integrations, setIntegrations] = useState(null);
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  const [integrationMessage, setIntegrationMessage] = useState(() => {
+    const result = new URLSearchParams(window.location.search).get('calendar');
+    return result === 'connected' ? 'Google Calendar connected and tasks are syncing.' : result === 'error' ? 'Google Calendar could not connect. Check your account and try again.' : '';
+  });
 
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [clockNow, setClockNow] = useState(0);
   const actionLock = useRef(false);
   const editRef = useRef(null);
   const editButton = useRef(null);
   useEffect(() => {
     let active = true;
-    api('/api/tasks').then(data => { if (active) setTasks(data); })
+    api('/api/tasks').then(data => { if (active) { setTasks(data); setClockNow(Date.now()); } })
       .catch(err => { if (active) setErrorMsg(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    api('/api/integrations/settings').then(settings => {
+      setIntegrations(settings); setWhatsappPhone(settings.whatsappPhone || ""); setWhatsappOptIn(settings.whatsappOptedIn);
+    }).catch(err => setErrorMsg(err.message));
+  }, []);
   useEffect(() => { if (editingTask) editRef.current?.focus(); }, [editingTask]);
+  useEffect(() => {
+    const timer = setInterval(() => setClockNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const finishEdit = () => { setEditingTask(null); requestAnimationFrame(() => document.getElementById(`edit-${editButton.current}`)?.focus()); };
   const runAction = async (action) => {
     if (actionLock.current) return;
@@ -40,6 +59,20 @@ export default function Dashboard({ onLogout }) {
   };
 
   const fetchAgain = async () => { setTasks(await api('/api/tasks')); };
+  const saveWhatsApp = () => runAction(async () => {
+    const result = await api('/api/integrations/whatsapp', { method: 'PUT', body: JSON.stringify({ optedIn: whatsappOptIn, phone: whatsappPhone.trim() }) });
+    setIntegrations(current => ({ ...current, whatsappOptedIn: result.whatsappOptedIn, whatsappPhone: result.whatsappPhone }));
+    setIntegrationMessage(result.whatsappOptedIn ? 'WhatsApp reminders enabled.' : 'WhatsApp reminders disabled.');
+  });
+  const connectCalendar = () => runAction(async () => {
+    const { url } = await api('/api/integrations/google/connect');
+    window.location.assign(url);
+  });
+  const disconnectCalendar = () => runAction(async () => {
+    await api('/api/integrations/google', { method: 'DELETE' });
+    setIntegrations(current => ({ ...current, googleCalendarConnected: false }));
+    setIntegrationMessage('Google Calendar disconnected.');
+  });
   const addTask = e => {
     e.preventDefault();
     if (!title.trim()) return setErrorMsg('Enter a task title.');
@@ -112,6 +145,27 @@ export default function Dashboard({ onLogout }) {
         </header>
 
         {errorMsg && <div role="alert" style={{ background:"#ffcdd2", color:"#b71c1c", padding:8, borderRadius:8, marginBottom:10 }}>Error: {errorMsg}</div>}
+        {integrations && <section aria-label="Integrations" className="integration-panel">
+          <h2>Integrations</h2>
+          <div className="integration-row">
+            <div><strong>Google Calendar</strong><p>Sync tasks with deadlines as all-day events in your primary calendar.</p></div>
+            {integrations.googleCalendarConnected
+              ? <div><button type="button" disabled={busy} onClick={() => runAction(async () => {
+                  const result = await api('/api/integrations/google/sync', { method: 'POST' });
+                  setIntegrationMessage(result.failed ? `${result.failed} tasks could not sync. Try again or reconnect Google Calendar.` : 'Tasks synced to Google Calendar.');
+                })}>Sync now</button> <button type="button" disabled={busy} onClick={disconnectCalendar}>Disconnect</button></div>
+              : <button type="button" disabled={busy || !integrations.googleCalendarConfigured} onClick={connectCalendar}>{integrations.googleCalendarConfigured ? 'Connect Google Calendar' : 'Not configured'}</button>}
+          </div>
+          <div className="integration-row">
+            <div><strong>WhatsApp reminders</strong><p>Receive one reminder on the task’s due date. You can opt out any time.</p></div>
+            <label className="opt-in"><input type="checkbox" checked={whatsappOptIn} onChange={e => setWhatsappOptIn(e.target.checked)} /> I agree to receive task reminders on WhatsApp</label>
+          </div>
+          {whatsappOptIn && <label htmlFor="whatsapp-phone">WhatsApp number (international format)
+            <input id="whatsapp-phone" type="tel" autoComplete="tel" placeholder="+254712345678" value={whatsappPhone} onChange={e => setWhatsappPhone(e.target.value)} />
+          </label>}
+          <button type="button" disabled={busy || (whatsappOptIn && !integrations.whatsappConfigured)} onClick={saveWhatsApp}>{integrations.whatsappConfigured || !whatsappOptIn ? 'Save WhatsApp preference' : 'WhatsApp not configured'}</button>
+          {integrationMessage && <p role="status" className="notice">{integrationMessage}</p>}
+        </section>}
 
         <form onSubmit={addTask} aria-label="Add task" aria-busy={busy}>
         <label htmlFor="task-title">Task title (required)</label>
@@ -120,7 +174,7 @@ export default function Dashboard({ onLogout }) {
         <label htmlFor="task-status">Status</label><select id="task-status" value={status} onChange={e=>setStatus(e.target.value)} style={{ width:"100%", padding:10, marginBottom:8, borderRadius:8, border:"1px solid #518153" }}>
           <option>Pending</option><option>In Progress</option><option>Completed</option>
         </select>
-        <label htmlFor="task-deadline">Deadline</label><input id="task-deadline" type="date" value={deadline} onChange={e=>setDeadline(e.target.value)} style={{ width:"100%", padding:10, marginBottom:8, borderRadius:8, border:"1px solid #518153" }} />
+        <label htmlFor="task-deadline">Deadline (end of day UTC)</label><input id="task-deadline" type="date" value={deadline} onChange={e=>setDeadline(e.target.value)} style={{ width:"100%", padding:10, marginBottom:8, borderRadius:8, border:"1px solid #518153" }} />
         <button disabled={busy} type="submit" style={{ width:"100%", padding:12, background:"#2e7d32", color:"white", border:"none", borderRadius:10, fontWeight:"bold", cursor:"pointer" }}>🌴 Add Task</button>
 
         </form>
@@ -139,7 +193,7 @@ export default function Dashboard({ onLogout }) {
           {loading && <p role="status">Loading tasks...</p>}
           {!loading && displayTasks.length===0 && <p style={{textAlign:"center", color:"#2e7d32"}}>🌱 No tasks found. Add a new task above!</p>}
           {displayTasks.map(task => (
-            <article key={task._id} style={{ background:"white", border:"1px solid #a5d6a7", padding:12, borderRadius:12, marginBottom:10 }}>
+            <article key={task._id} className={isDeadlineApproaching(task, clockNow) ? 'task-card deadline-approaching' : 'task-card'} style={{ background:isDeadlineApproaching(task, clockNow) ? "#fff2b2" : "white", border:"1px solid #a5d6a7", padding:12, borderRadius:12, marginBottom:10 }}>
               {editingTask===task._id ? (
                 <form onSubmit={e => updateTask(e, task._id)} aria-label="Edit task">
                   <label>Task title (required)<input className="task-title-field" onPointerDown={e => { e.currentTarget.dataset.pointerFocus = "true"; }} onBlur={e => { delete e.currentTarget.dataset.pointerFocus; }} ref={editRef} required maxLength={200} value={editTitle} onChange={e=>setEditTitle(e.target.value)} style={{width:"100%", marginBottom:5, padding:6}}/></label>
@@ -152,6 +206,7 @@ export default function Dashboard({ onLogout }) {
               ) : (
                 <>
                   <div style={{display:"flex", gap:10, alignItems:"center"}}><h3 style={{margin:0, color:"#1b5e20"}}>🍃 {task.title}</h3></div>
+                  {isDeadlineApproaching(task, clockNow) && <span className="deadline-label">Deadline approaching</span>}
                   <p style={{margin:"5px 0"}}>{task.description}</p>
                   <small style={{color:"#555"}}>Status: {task.status} | Deadline: {task.deadline ? new Date(task.deadline).toLocaleDateString(undefined, { timeZone: 'UTC' }) : "No date"}</small>
                   <div style={{marginTop:8, display:"flex", gap:8}}><button disabled={busy} aria-label={`Edit ${task.title}`} id={`edit-${task._id}`} onClick={()=>{ editButton.current = task._id; startEdit(task); }} style={{padding:"4px 10px"}}>Edit</button><button disabled={busy} aria-label={`Delete ${task.title}`} onClick={()=>deleteTask(task._id)} style={{background:"#c62828", color:"white", padding:"4px 10px", border:"none", borderRadius:5}}>Delete</button></div>

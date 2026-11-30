@@ -10,6 +10,11 @@ const TaskSchema = new mongoose.Schema({
   },
   deadline: { type: Date },
   completed: { type: Boolean, default: false },
+  whatsappReminderDates: { type: [String], default: [] },
+  googleEventGeneration: { type: Number, default: 0 },
+  googleEventId: { type: String },
+  whatsappReminderSentAt: { type: Date },
+  whatsappReminderClaimedAt: { type: Date },
   user: { type: mongoose.Schema.Types.ObjectId, ref: "User" }
 }, { timestamps: true });
 

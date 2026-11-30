@@ -33,6 +33,16 @@ hr { margin: 20px 0; border: 0; border-top: 1px solid #518153; }
 article { min-width: 0; overflow-wrap: anywhere; }
 article small { font-size: .875rem; }
 article div { flex-wrap: wrap; }
+.integration-panel { margin: 18px 0; padding: 14px; border: 1px solid #a5d6a7; border-radius: 12px; background: #f5fff4; }
+.integration-panel h2 { margin: 0 0 8px; }
+.integration-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #d2e8d3; }
+.integration-row p { margin: 3px 0; }
+.integration-row > div { flex: 1 1 220px; }
+.integration-panel .opt-in { display: flex; align-items: center; gap: 8px; }
+.integration-panel .opt-in input { display: inline-block; width: auto; margin: 0; }
+.integration-panel > button { margin-top: 12px; }
+.deadline-approaching { border-color: #d6a700 !important; }
+.deadline-label { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 999px; background: #ffe082; color: #5d4600; font-size: .875rem; font-weight: 700; }
 @media (max-width: 480px) {
  .app-shell { padding: 8px; }
  .dashboard { padding: 8px !important; }

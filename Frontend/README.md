@@ -50,7 +50,7 @@ On Windows, use `npm.cmd` if PowerShell execution policy blocks `npm.ps1`.
 | `src/App.jsx` | Select login, registration or dashboard; manage History API navigation, logout and inactivity tracking. |
 | `src/components/Register.jsx` | Registration validation and request; notify App after success. |
 | `src/components/Login.jsx` | Login request and browser session storage. |
-| `src/components/Dashboard.jsx` | Task list, add/edit/delete forms, deadlines, filters and sorting. |
+| `src/components/Dashboard.jsx` | Task list, add/edit/delete forms, deadlines, filters/sorting, deadline alerts and integration preferences. |
 | `src/session.js` | API helper, session expiry checks and storage cleanup. |
 | `src/session.test.js` | Focused tests with mocked browser storage and fetch. |
 | `src/index.css` | Active shared styles and responsive rules. |
@@ -71,7 +71,9 @@ The inactivity limit is two minutes. `App.jsx` tracks visible-page interaction, 
 
 The dashboard loads `/api/tasks`, sends mutations to the same API and reloads the list after a successful change. It prevents overlapping actions and displays loading/error feedback.
 
-Tasks have a required title of up to 200 characters, a description of up to 5,000 characters, an optional deadline and one of three statuses: Pending, In Progress or Completed. Title/status filtering and newest/title/deadline/status sorting run on the loaded list in the browser. Deadline display uses UTC to preserve the selected calendar date; missing deadlines sort last.
+Tasks have a required title of up to 200 characters, a description of up to 5,000 characters, an optional deadline and one of three statuses: Pending, In Progress or Completed. Incomplete tasks due by the end of the current day are highlighted yellow when that end time is within 24 hours. Title/status filtering and newest/title/deadline/status sorting run on the loaded list in the browser. Deadline display uses UTC to preserve the selected calendar date; missing deadlines sort last.
+
+Google Calendar and opt-in WhatsApp reminders are configured with backend-only environment variables. See the root README's [integration setup](../README.md#configure-calendar-sync-and-whatsapp-reminders); never put provider credentials in the frontend.
 
 Registration requires a name, a valid email and a password of at least eight characters and at most 72 bytes. Preserve form validation and the backend's independent checks when changing fields. Failed requests should retain the form and display a useful error; redirect only after success.
 
